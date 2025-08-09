@@ -10,7 +10,7 @@ import Layout from "../layouts/Layout.astro";
 	import * as THREE from "three";
 	import { WebGPURenderer, MeshStandardNodeMaterial, DoubleSide } from "three/webgpu";
 	import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-	import { timerLocal, sin, add, mul, vec3, attribute, mix, div, clamp, sub } from "three/tsl";
+	import { timerLocal, sin, add, mul, vec3, attribute, mix, div, clamp, sub, uv } from "three/tsl";
 	import { MSDFTextGeometry, MSDFTextNodeMaterial } from "three-msdf-text-utils";
 	import { FontLoader } from "three/examples/jsm/loaders/FontLoader.js";
 
@@ -48,18 +48,8 @@ import Layout from "../layouts/Layout.astro";
 
 		async init() {
 			await this.renderer.init();
-			this.createScene();
 			this.handleFonts();
 			this.render();
-		}
-
-		createScene() {
-			const time = timerLocal();
-
-			// Animated color using TSL
-			const r = add(mul(sin(mul(time, 1.0)), 0.5), 0.5);
-			const g = add(mul(sin(mul(time, 1.2)), 0.5), 0.5);
-			const b = add(mul(sin(mul(time, 1.4)), 0.5), 0.5);
 		}
 
 		handleFonts() {
@@ -85,22 +75,15 @@ import Layout from "../layouts/Layout.astro";
 						side: DoubleSide
 					});
 
-					/**
-					 * Simple red to green gradient based on letter position
-					 */
-					// Geometry attributes exposed to the shader via TSL
 					const lineLetterIndex = attribute("lineLetterIndex", "float");
 					const lineLettersTotal = attribute("lineLettersTotal", "float");
 
-					// Normalized progress across the line (0..1)
 					const progress = clamp(div(lineLetterIndex, sub(lineLettersTotal, 1.0)), 0.0, 1.0);
 
-					// Simple red to green gradient: red (1,0,0) to green (0,1,0)
-					const r = sub(1.0, progress); // 1 at start, 0 at end
-					const g = progress; // 0 at start, 1 at end
-					const b = 0.0; // always 0
+					const r = sub(1.0, progress);
+					const g = progress;
+					const b = 0.0;
 
-					// Combine into gradient color node
 					const gradient = vec3(r, g, b);
 					material.colorNode = gradient;
 					material.needsUpdate = true;
