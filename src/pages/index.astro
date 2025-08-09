@@ -1,0 +1,171 @@
+---
+import Layout from "../layouts/Layout.astro";
+---
+
+<Layout>
+	<div id="canvas-container" style="width: 100vw; height: 100vh;"></div>
+</Layout>
+
+<script>
+	import * as THREE from "three";
+	import { WebGPURenderer, MeshStandardNodeMaterial, DoubleSide } from "three/webgpu";
+	import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+	import { timerLocal, sin, add, mul, vec3, attribute, mix, div, clamp, sub } from "three/tsl";
+	import { MSDFTextGeometry, MSDFTextNodeMaterial } from "three-msdf-text-utils";
+	import { FontLoader } from "three/examples/jsm/loaders/FontLoader.js";
+
+	class BasicScene {
+		scene: THREE.Scene;
+		container: HTMLElement;
+		width: number;
+		height: number;
+		renderer: WebGPURenderer;
+		camera: THREE.PerspectiveCamera;
+		controls: OrbitControls;
+		isPlaying: boolean;
+		resizeListener: boolean = false;
+		cube!: THREE.Mesh;
+
+		constructor(container: HTMLElement) {
+			this.scene = new THREE.Scene();
+			this.container = container;
+			this.width = this.container.offsetWidth;
+			this.height = this.container.offsetHeight;
+			this.renderer = new WebGPURenderer();
+			this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+			this.renderer.setSize(this.width, this.height);
+			this.renderer.setClearColor(new THREE.Color(0x111111), 1);
+			this.container.appendChild(this.renderer.domElement);
+
+			this.camera = new THREE.PerspectiveCamera(70, this.width / this.height, 0.01, 1000);
+			this.camera.position.set(0, 0, 5);
+
+			this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+			this.isPlaying = true;
+			this.resize();
+			this.init();
+		}
+
+		async init() {
+			await this.renderer.init();
+			this.createScene();
+			this.handleFonts();
+			this.render();
+		}
+
+		createScene() {
+			const time = timerLocal();
+
+			// Animated color using TSL
+			const r = add(mul(sin(mul(time, 1.0)), 0.5), 0.5);
+			const g = add(mul(sin(mul(time, 1.2)), 0.5), 0.5);
+			const b = add(mul(sin(mul(time, 1.4)), 0.5), 0.5);
+		}
+
+		handleFonts() {
+			console.log("IS THIS EVEN WORKING?");
+			console.log(MSDFTextNodeMaterial);
+			Promise.all([
+				loadFontAtlas("/fonts/Audiowide-msdf.png"),
+				loadFont("/fonts/Audiowide-msdf.json")
+			])
+				.then(([atlas, font]: any) => {
+					const geometry = new MSDFTextGeometry({
+						text: "Frontend developer",
+						font: font.data
+					});
+
+					const material = new MSDFTextNodeMaterial({
+						map: atlas,
+						color: "#000000",
+						opacity: 1.0,
+						strokeOutsetWidth: 0.1,
+						strokeInsetWidth: 0.05,
+						strokeColor: "#FFFFFF",
+						side: DoubleSide
+					});
+
+					/**
+					 * Simple red to green gradient based on letter position
+					 */
+					// Geometry attributes exposed to the shader via TSL
+					const lineLetterIndex = attribute("lineLetterIndex", "float");
+					const lineLettersTotal = attribute("lineLettersTotal", "float");
+
+					// Normalized progress across the line (0..1)
+					const progress = clamp(div(lineLetterIndex, sub(lineLettersTotal, 1.0)), 0.0, 1.0);
+
+					// Simple red to green gradient: red (1,0,0) to green (0,1,0)
+					const r = sub(1.0, progress); // 1 at start, 0 at end
+					const g = progress; // 0 at start, 1 at end
+					const b = 0.0; // always 0
+
+					// Combine into gradient color node
+					const gradient = vec3(r, g, b);
+					material.colorNode = gradient;
+					material.needsUpdate = true;
+
+					const mesh = new THREE.Mesh(geometry as any, material as any);
+					mesh.position.set(0, 0, 0);
+					mesh.scale.set(0.01, 0.01, 0.01);
+					mesh.rotation.set(0, Math.PI * 1, Math.PI * 1.0);
+					this.scene.add(mesh);
+				})
+				.catch((e) => console.error("MSDF font load failed", e));
+
+			function loadFontAtlas(path: string) {
+				return new Promise((resolve, reject) => {
+					const loader = new THREE.TextureLoader();
+					loader.load(path, resolve, undefined, reject);
+				});
+			}
+
+			function loadFont(path: string) {
+				return new Promise((resolve, reject) => {
+					const loader = new FontLoader();
+					loader.load(path, resolve, undefined, reject);
+				});
+			}
+		}
+
+		resize() {
+			if (!this.resizeListener) {
+				window.addEventListener("resize", this.resize.bind(this));
+				this.resizeListener = true;
+			}
+			this.width = this.container.offsetWidth;
+			this.height = this.container.offsetHeight;
+			this.renderer.setSize(this.width, this.height);
+			this.camera.aspect = this.width / this.height;
+			this.camera.updateProjectionMatrix();
+		}
+
+		async render() {
+			if (!this.isPlaying) return;
+
+			// Rotate the cube
+			if (this.cube) {
+				this.cube.rotation.x += 0.01;
+				this.cube.rotation.y += 0.01;
+			}
+
+			this.controls.update();
+			await this.renderer.renderAsync(this.scene, this.camera);
+			requestAnimationFrame(() => this.render());
+		}
+
+		stop() {
+			this.isPlaying = false;
+			window.removeEventListener("resize", this.resize.bind(this));
+			this.renderer.dispose();
+		}
+	}
+
+	// Initialize the scene when the DOM is loaded
+	document.addEventListener("DOMContentLoaded", () => {
+		const container = document.getElementById("canvas-container");
+		if (container) {
+			new BasicScene(container);
+		}
+	});
+</script>
